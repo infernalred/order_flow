@@ -15,6 +15,16 @@ func NewHandler(logger *slog.Logger, readiness *atomic.Bool) http.Handler {
 		ready(w, r, readiness)
 	})
 
+	products := map[string]Product{
+		"1": {ID: "1", Name: "Product 1"},
+		"2": {ID: "2", Name: "Product 2"},
+		"3": {ID: "3", Name: "Product 3"},
+	}
+
+	mux.HandleFunc("GET /v1/products/{id}", func(w http.ResponseWriter, r *http.Request) {
+		getProduct(w, r, products)
+	})
+
 	return requestMetadata(
 		requestLogging(logger, mux),
 	)
@@ -32,6 +42,27 @@ func ready(w http.ResponseWriter, _ *http.Request, readiness *atomic.Bool) {
 	}
 }
 
+func getProduct(w http.ResponseWriter, r *http.Request, products map[string]Product) {
+	w.Header().Set("Content-Type", "application/json")
+
+	id := r.PathValue("id")
+
+	if item, ok := products[id]; ok {
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(item)
+	} else {
+		missingProduct(w, r)
+	}
+}
+
+func missingProduct(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+
+	_ = json.NewEncoder(w).Encode(errorResponse{
+		Error: "product not found",
+	})
+}
+
 func writeHealthResponse(w http.ResponseWriter, status string, statusCode int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
@@ -43,4 +74,13 @@ func writeHealthResponse(w http.ResponseWriter, status string, statusCode int) {
 
 type healthResponse struct {
 	Status string `json:"status"`
+}
+
+type errorResponse struct {
+	Error string `json:"error"`
+}
+
+type Product struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }

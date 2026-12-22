@@ -65,7 +65,7 @@ func TestNewHandler(t *testing.T) {
 				return
 			}
 
-			contentType := resp.Header().Get("Content-Type")
+			contentType := resp.Result().Header.Get("Content-Type")
 			if contentType != "application/json" {
 				t.Errorf("Content-Type = %q, want %q", contentType, "application/json")
 			}
@@ -181,6 +181,73 @@ func TestCheckStatus(t *testing.T) {
 
 	if body.Status != "not_ready" {
 		t.Errorf("body status = %q, want %q", body.Status, "not_ready")
+	}
+}
+
+func TestGetProduct(t *testing.T) {
+	var readiness atomic.Bool
+	handler := NewHandler(newDiscardLogger(), &readiness)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/products/1", nil)
+	resp := httptest.NewRecorder()
+
+	handler.ServeHTTP(resp, req)
+
+	if resp.Result().StatusCode != http.StatusOK {
+		t.Errorf("response status = %d, want %d", resp.Result().StatusCode, http.StatusOK)
+	}
+
+	contentType := resp.Result().Header.Get("Content-Type")
+	if contentType != "application/json" {
+		t.Errorf("ContentType = %q, want = %q", contentType, "application/json")
+	}
+
+	var body struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response body %v", err)
+	}
+
+	if body.ID != "1" {
+		t.Errorf("body id = %q, want = %q", body.ID, "1")
+	}
+
+	if body.Name != "Product 1" {
+		t.Errorf("body name = %q, want = %q", body.Name, "Product 1")
+	}
+}
+
+func TestGetProductNotFound(t *testing.T) {
+	var readiness atomic.Bool
+	handler := NewHandler(newDiscardLogger(), &readiness)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/products/999", nil)
+	resp := httptest.NewRecorder()
+
+	handler.ServeHTTP(resp, req)
+
+	if resp.Result().StatusCode != http.StatusNotFound {
+		t.Errorf("response status = %d, want %d", resp.Result().StatusCode, http.StatusNotFound)
+	}
+
+	contentType := resp.Result().Header.Get("Content-Type")
+	if contentType != "application/json" {
+		t.Errorf("ContentType = %q, want = %q", contentType, "application/json")
+	}
+
+	var body struct {
+		Error string `json:"error"`
+	}
+
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response body %v", err)
+	}
+
+	if body.Error != "product not found" {
+		t.Errorf("body error = %q, want = %q", body.Error, "product not found")
 	}
 }
 
